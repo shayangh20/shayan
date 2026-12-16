@@ -1,0 +1,20 @@
+# خروجیهای بیلد و منابع سنگین (workflow یا bat تولیدشان میکند)
+src-tauri/target/
+src-tauri/app/*
+src-tauri/node/*
+src-tauri/tools/*
+src-tauri/seed/*
+src-tauri/prisma/*
+!src-tauri/*/README-PLACEHOLDER.txt
+src-tauri/gen/
+
+# اپ Next.js
+.next/
+build-tmp/
+*.tsbuildinfo
+
+# دادههای محلی توسعه
+db/
+node/
+node_modules/
+.env

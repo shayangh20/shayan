@@ -1,0 +1,272 @@
+// GarageOS — سیستم مدیریت تعمیرگاه (SaaS)
+// دیتابیس: SQLite با Prisma
+
+generator client {
+  provider = "prisma-client-js"
+  binaryTargets = ["native", "windows"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- تعمیرگاه‌ها و کاربران ----------
+
+model Garage {
+  id        String   @id @default(cuid())
+  name      String
+  ownerName String?
+  phone     String?
+  address   String?
+  createdAt DateTime @default(now())
+  updatedAt   DateTime       @updatedAt
+  // کنترل دسترسی توسط مدیر کل
+  accessBlocked Boolean @default(false) // قطع دسترسی دستی (عدم پرداخت و...)
+  blockReason   String?  // دلیل قطع دسترسی
+  // لینک اختصاصی صفحه عمومی تعمیرگاه (/g/<slug>) — توسط مدیر کل تنظیم می‌شود
+  slug            String? @unique
+  // نمایش تعمیرگاه در لیست عمومی پورتال مشتریان (خارج از لینک اختصاصی)
+  showInDirectory Boolean @default(true)
+  // تنظیمات نوبت‌دهی آنلاین
+  workStart    String @default("09:00") // شروع ساعات کاری
+  workEnd      String @default("18:00") // پایان ساعات کاری
+  slotMinutes  Int    @default(60)      // طول هر نوبت (دقیقه)
+  slotCapacity Int    @default(2)       // ظرفیت هر نوبت (تعداد خودرو)
+  closedDays   String @default("5")     // روزهای تعطیل (شماره روز هفته JS؛ ۵ = جمعه)
+  users       User[]
+  customers   Customer[]
+  vehicles    Vehicle[]
+  intakes     Intake[]
+  subscriptions Subscription[]
+  payments    Payment[]
+  bookings    Booking[]
+}
+
+model User {
+  id        String   @id @default(cuid())
+  username  String   @unique
+  password  String
+  fullName  String
+  role      String // SUPER_ADMIN | GARAGE_ADMIN | STAFF
+  garageId  String?
+  garage    Garage?  @relation(fields: [garageId], references: [id])
+  createdAt DateTime @default(now())
+}
+
+// ---------- اشتراک و پرداخت ----------
+
+model SubscriptionPlan {
+  id             String   @id @default(cuid())
+  title          String
+  durationMonths Int
+  price          Int // تومان
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  subscriptions  Subscription[]
+}
+
+model Subscription {
+  id            String   @id @default(cuid())
+  garageId      String
+  garage        Garage   @relation(fields: [garageId], references: [id])
+  planId        String?
+  plan          SubscriptionPlan? @relation(fields: [planId], references: [id])
+  amount        Int // مبلغ دوره به تومان
+  startDate     DateTime
+  endDate       DateTime
+  status        String // active | pending | expired | cancelled | rejected
+  paymentRef    String?      // شماره پیگیری واریز تعمیرگاه
+  contractAcceptedAt DateTime? // زمان پذیرش قرارداد توسط تعمیرگاه
+  adminNote     String?      // یادداشت مدیر هنگام تأیید/رد
+  renewedFromId String?
+  renewedFrom   Subscription?  @relation("RenewalChain", fields: [renewedFromId], references: [id])
+  renewals      Subscription[] @relation("RenewalChain")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  payments      Payment[]
+
+  @@index([garageId])
+  @@index([renewedFromId])
+}
+
+model Payment {
+  id             String   @id @default(cuid())
+  garageId       String
+  garage         Garage   @relation(fields: [garageId], references: [id])
+  subscriptionId String?
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id])
+  amount         Int
+  method         String // manual | cash | online
+  status         String // paid | pending
+  note           String?
+  paidAt         DateTime?
+  createdAt      DateTime @default(now())
+
+  @@index([garageId])
+}
+
+// تنظیمات سیستمی (کلید/مقدار) — مثل اطلاعات پرداخت مدیر و تنظیمات پیامک
+model Setting {
+  key   String @id
+  value String
+}
+
+// کد یکبار مصرف ورود مشتری (پیامک یا تماس تلفنی)
+model OtpCode {
+  id        String    @id @default(cuid())
+  phone     String    // شماره موبایل درخواست‌کننده
+  code      String    // کد ۶ رقمی
+  channel   String    @default("sms") // sms | voice
+  attempts  Int       @default(0) // تعداد تلاش ناموفق برای این کد
+  expiresAt DateTime  // انقضای کد (۳ دقیقه)
+  usedAt    DateTime? // زمان مصرف با موفقیت (یا باطل‌شدن)
+  createdAt DateTime  @default(now())
+
+  @@index([phone])
+}
+
+// ---------- مشتریان و خودروها ----------
+
+model Customer {
+  id        String   @id @default(cuid())
+  garageId  String
+  garage    Garage   @relation(fields: [garageId], references: [id])
+  fullName  String
+  phone     String
+  address   String?
+  notes     String?
+  createdAt DateTime @default(now())
+  vehicles  Vehicle[]
+  intakes   Intake[]
+
+  @@index([garageId])
+}
+
+model Vehicle {
+  id         String   @id @default(cuid())
+  garageId   String
+  garage     Garage   @relation(fields: [garageId], references: [id])
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id])
+  make       String // سازنده
+  model      String // مدل
+  trim       String? // تیپ
+  year       Int? // سال
+  color      String?
+  plate      String? // پلاک
+  vin        String? // شماره شاسی
+  engineNo   String? // شماره موتور
+  fuelType   String? // نوع سوخت
+  gearbox    String? // گیربکس
+  mileage    Int? // کیلومتر
+  notes      String?
+  createdAt  DateTime @default(now())
+  intakes    Intake[]
+
+  @@index([garageId])
+  @@index([customerId])
+}
+
+// ---------- پذیرش و فاکتور ----------
+
+model Intake {
+  id           String    @id @default(cuid())
+  garageId     String
+  garage       Garage    @relation(fields: [garageId], references: [id])
+  customerId   String
+  customer     Customer  @relation(fields: [customerId], references: [id])
+  vehicleId    String
+  vehicle      Vehicle   @relation(fields: [vehicleId], references: [id])
+  status       String // PENDING_REVIEW | REPAIRING | WAITING_PARTS | READY | DELIVERED
+  problemDesc  String? // شرح مشکل در زمان پذیرش
+  diagnosis    String? // نتیجه بررسی / کارشناسی
+  mileageIn    Int? // کیلومتر ورودی
+  mileageOut   Int? // کیلومتر خروجی (هنگام تحویل)
+  receivedAt   DateTime  @default(now())
+  deliveredAt  DateTime?
+  discount     Int       @default(0) // تخفیف فاکتور
+  paidAmount   Int       @default(0) // مبلغ پرداخت‌شده
+  invoiceNotes String? // توضیحات فاکتور
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  items        InvoiceItem[]
+  photos       Photo[]
+  invoiceFiles InvoiceFile[]
+
+  @@index([garageId])
+  @@index([vehicleId])
+  @@index([customerId])
+}
+
+model InvoiceItem {
+  id        String   @id @default(cuid())
+  intakeId  String
+  intake    Intake   @relation(fields: [intakeId], references: [id], onDelete: Cascade)
+  itemType  String // PART | SERVICE
+  title     String
+  quantity  Int
+  unitPrice Int
+  createdAt DateTime @default(now())
+
+  @@index([intakeId])
+}
+
+// فایل PDF فاکتور (بارگذاری‌شده توسط تعمیرگاه)
+model InvoiceFile {
+  id        String   @id @default(cuid())
+  intakeId  String
+  intake    Intake   @relation(fields: [intakeId], references: [id], onDelete: Cascade)
+  fileName  String // نام اصلی فایل
+  size      Int // حجم به بایت
+  data      String // محتوای PDF به base64
+  createdAt DateTime @default(now())
+
+  @@index([intakeId])
+}
+
+// ---------- پورتال مشتریان: حساب، رزرو نوبت و عکس ----------
+
+model PortalAccount {
+  id           String   @id @default(cuid())
+  phone        String   @unique // شماره موبایل = نام کاربری مشتری
+  passwordHash String
+  fullName     String
+  createdAt    DateTime @default(now())
+  bookings     Booking[]
+}
+
+model Booking {
+  id              String   @id @default(cuid())
+  portalAccountId String
+  portalAccount   PortalAccount @relation(fields: [portalAccountId], references: [id])
+  garageId        String
+  garage          Garage   @relation(fields: [garageId], references: [id])
+  date            String // تاریخ نوبت ISO میلادی (به وقت تهران)
+  slot            String // ساعت شروع نوبت "10:00"
+  problem         String // شرح مشکل از زبان مشتری
+  vehicleId       String? // خودرو انتخابی از بین خودروهای مشتری
+  vehicleMake     String? // اسنپ‌شات مشخصات خودرو (اگر خودروی جدید بود)
+  vehicleModel    String?
+  vehiclePlate    String?
+  status          String   @default("PENDING") // PENDING | CONFIRMED | REJECTED | CANCELLED | CONVERTED
+  intakeId        String? // پس از تبدیل به پذیرش
+  createdAt       DateTime @default(now())
+
+  @@index([garageId])
+  @@index([portalAccountId])
+  @@index([date])
+}
+
+model Photo {
+  id        String   @id @default(cuid())
+  intakeId  String
+  intake    Intake   @relation(fields: [intakeId], references: [id], onDelete: Cascade)
+  mime      String // image/jpeg | image/png | image/webp
+  data      String // تصویر کامل base64
+  thumb     String // بندانگشتی base64 برای فهرست‌ها
+  caption   String?
+  createdAt DateTime @default(now())
+
+  @@index([intakeId])
+}

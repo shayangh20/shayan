@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GarageOS</title>
+  <style>
+    :root {
+      --brand: #007a55;
+      --brand-dark: #006246;
+      --ink: #17272b;
+      --muted: #5d6f74;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      font-family: "Segoe UI", Tahoma, "Vazirmatn", "Noto Sans Arabic", sans-serif;
+      background: radial-gradient(1200px 800px at 70% -10%, #eaf7f2 0%, #f6faf9 45%, #f7fbfa 100%);
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      width: min(560px, 100%);
+      text-align: center;
+    }
+    .logo-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+    .logo-badge {
+      width: clamp(56px, 9vw, 72px);
+      height: clamp(56px, 9vw, 72px);
+      border-radius: 18px;
+      object-fit: contain;
+      box-shadow: 0 10px 30px rgba(0, 122, 85, 0.18);
+      background: #fff;
+      padding: 6px;
+    }
+    .wordmark {
+      font-size: clamp(2rem, 7vw, 2.8rem);
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      color: var(--brand-dark);
+    }
+    .spinner {
+      width: clamp(44px, 8vw, 56px);
+      height: clamp(44px, 8vw, 56px);
+      margin: 0 auto 22px;
+      border-radius: 50%;
+      border: 5px solid rgba(0, 122, 85, 0.15);
+      border-top-color: var(--brand);
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    h1 {
+      font-size: clamp(1.15rem, 3.4vw, 1.5rem);
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    p {
+      color: var(--muted);
+      font-size: clamp(0.9rem, 2.6vw, 1rem);
+      line-height: 1.9;
+      max-width: 42ch;
+      margin: 0 auto;
+    }
+    .dots::after {
+      content: "";
+      animation: dots 1.4s steps(4) infinite;
+    }
+    @keyframes dots {
+      0% { content: ""; }
+      25% { content: "."; }
+      50% { content: ".."; }
+      75% { content: "..."; }
+    }
+    .hint {
+      margin-top: 26px;
+      font-size: clamp(0.78rem, 2.2vw, 0.88rem);
+      color: var(--muted);
+      background: #ffffffcc;
+      border: 1px solid #dfe9e6;
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: inline-block;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="logo-row">
+      <img class="logo-badge" src="appicon.png" alt="GarageOS" />
+      <div class="wordmark">GarageOS</div>
+    </div>
+    <div class="spinner" aria-hidden="true"></div>
+    <h1>در حال راه‌اندازی سرور محلی<span class="dots"></span></h1>
+    <p>
+      داده‌ها روی همین کامپیوتر می‌مانند. اولین اجرا ممکن است کمی طول بکشد؛
+      پنجرهٔ برنامه را نبندید.
+    </p>
+    <div class="hint">اگر این صفحه بیش از یک دقیقه ماند، از آیکون کنار ساعت، «خروج کامل» بزنید و برنامه را دوباره باز کنید.</div>
+  </main>
+</body>
+</html>
