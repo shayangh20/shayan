@@ -1,8 +1,8 @@
 name: Build Windows Installer
 
-# خروجی: نصاب NSIS ویندوزی GarageOS
-# - اجرای دستی: تب Actions → Build Windows Installer → Run workflow
-# - انتشار: پوش کردن تگ (مثلاً v1.5.0) → نسخهٔ Release با نصاب ساخته میشود
+# Output: NSIS Windows installer for GarageOS
+# - Manual run: Actions tab -> Build Windows Installer -> Run workflow
+# - Release: push a tag (e.g. v1.5.0) -> a GitHub Release with the installer is created
 
 on:
   workflow_dispatch:
@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: 20
 
-      # ---------- ۱) ساخت اپ Next.js ----------
+      # ---------- 1) Build the Next.js app ----------
       - name: Install app dependencies
         run: npm install --no-audit --no-fund
 
@@ -34,19 +34,17 @@ jobs:
           $db = "file:" + ("$PWD/build-tmp/custom.db" -replace '\\', '/')
           Add-Content $env:GITHUB_ENV "DATABASE_URL=$db"
           Write-Host "DATABASE_URL=$db"
-
       - name: Prisma generate + push + seed
         run: |
           npx prisma generate
           npx prisma db push --skip-generate
           npx tsx scripts/seed.ts
-
       - name: Next build
         env:
           NEXT_TELEMETRY_DISABLED: 1
         run: npx next build
 
-      # ---------- ۲) مونتاژ استندالون (همان چیزی که پوسته اجرا میکند) ----------
+      # ---------- 2) Assemble standalone output ----------
       - name: Assemble standalone
         shell: pwsh
         run: |
@@ -54,19 +52,16 @@ jobs:
           Copy-Item -Recurse -Force ".next/static" ".next/standalone/.next/static"
           Copy-Item -Recurse -Force "public" ".next/standalone/public"
           Get-ChildItem ".next/standalone" | Select-Object Name
-
-      # ---------- ۳) منابع پوستهٔ Tauri ----------
+      # ---------- 3) Tauri shell resources ----------
       - name: Prepare shell resources
         shell: pwsh
         run: |
-          # پاکسازی placeholderها
+          # Clean placeholders
           Remove-Item -Force -Recurse "src-tauri/app", "src-tauri/node", "src-tauri/tools", "src-tauri/seed", "src-tauri/prisma" -ErrorAction SilentlyContinue
-
-          # app = کل استندالون (server.js در ریشه)
+          # app = the full standalone build (server.js at its root)
           New-Item -ItemType Directory -Force -Path "src-tauri/app" | Out-Null
           Copy-Item -Recurse -Force ".next/standalone/*" "src-tauri/app/"
-
-          # node.exe پرتابل: آخرین نسخهٔ LTS شاخهٔ 20 از nodejs.org
+          # Portable node.exe: latest LTS of the v20 branch from nodejs.org
           $idx = Invoke-RestMethod -Uri "https://nodejs.org/dist/index.json"
           $rel = ($idx | Where-Object { $_.version -like "v20.*" -and $_.lts } | Select-Object -First 1)
           $ver = $rel.version
@@ -76,22 +71,19 @@ jobs:
           New-Item -ItemType Directory -Force -Path "src-tauri/node" | Out-Null
           Expand-Archive -Path $zip -DestinationPath "$env:RUNNER_TEMP/nodedist"
           Copy-Item "$env:RUNNER_TEMP/nodedist/node-$ver-win-x64/node.exe" "src-tauri/node/node.exe"
-
-          # seed db + schema برای ارتقای خودکار
+          # Seed db + schema for automatic upgrade on install
           New-Item -ItemType Directory -Force -Path "src-tauri/seed", "src-tauri/prisma" | Out-Null
           Copy-Item "build-tmp/custom.db" "src-tauri/seed/custom.db"
           Copy-Item "prisma/schema.prisma" "src-tauri/prisma/schema.prisma"
-
-          # prisma CLI برای db push هنگام ارتقا
+          # Prisma CLI for db push during upgrade
           npm install prisma@6.11.1 --prefix src-tauri/tools --no-audit --no-fund
-
-      # ---------- ۴) بیلد نصاب ----------
+      # ---------- 4) Build installer ----------
       - name: Tauri build (NSIS)
         env:
           NEXT_TELEMETRY_DISABLED: 1
         run: npx tauri build
 
-      # ---------- ۵) خروجی ----------
+      # ---------- 5) Artifacts ----------
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
